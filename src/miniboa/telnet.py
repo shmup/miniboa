@@ -1,16 +1,15 @@
-# -*- coding: utf-8 -*-
 """
 Manage one Telnet client connected via a TCP/IP socket.
 """
+from __future__ import annotations
 
 import codecs
 import logging
 import socket
 import time
-import sys
+from dataclasses import dataclass, field
 
-from .xterm import colorize
-from .xterm import word_wrap
+from .xterm import colorize, word_wrap
 
 LOG = logging.getLogger(__name__)
 
@@ -81,8 +80,6 @@ TTYPE = chr(24)    # Terminal Type
 NAWS = chr(31)    # Negotiate About Window Size
 LINEMO = chr(34)    # Line Mode
 
-PYTHON_2 = sys.version_info < (3, )
-
 
 # Connection Lost Exception
 class ConnectionLost(Exception):
@@ -92,20 +89,16 @@ class ConnectionLost(Exception):
     pass
 
 
-# Telnet Option
-class TelnetOption(object):
-    """
-    Simple class used to track the status of an extended Telnet option.
-    """
+@dataclass
+class TelnetOption:
+    """Simple class used to track the status of an extended Telnet option."""
 
-    def __init__(self):
-        self.local_option = UNKNOWN    # Local state of an option
-        self.remote_option = UNKNOWN    # Remote state of an option
-        self.reply_pending = False    # Are we expecting a reply?
+    local_option: int = field(default=UNKNOWN)
+    remote_option: int = field(default=UNKNOWN)
+    reply_pending: bool = field(default=False)
 
 
-# Telnet
-class TelnetClient(object):
+class TelnetClient:
     """
     Represents a client connection via Telnet.
 
@@ -113,7 +106,7 @@ class TelnetClient(object):
     Second argument is the tuple (ip address, port number).
     """
 
-    def __init__(self, sock, addr_tup, encoding):
+    def __init__(self, sock: socket.socket, addr_tup: tuple[str, int], encoding: str) -> None:
         self.protocol = 'telnet'
         self.active = True    # Turns False when the connection is lost
         self.sock = sock    # The connection's socket
@@ -146,12 +139,12 @@ class TelnetClient(object):
         self.telnet_sb_buffer = ''    # Buffer for sub-negotiations
 
     @property
-    def encoding(self):
+    def encoding(self) -> str:
         """Return the current character encoding."""
         return self._encoding
 
     @encoding.setter
-    def encoding(self, value):
+    def encoding(self, value: str) -> None:
         """
         Set the character encoding and reinitialize the incremental decoder.
 
@@ -160,7 +153,7 @@ class TelnetClient(object):
         self._encoding = value
         self._decoder = codecs.getincrementaldecoder(value)('replace')
 
-    def get_command(self):
+    def get_command(self) -> str | None:
         """
         Get a line of text that was received from the client. The class's
         cmd_ready attribute will be true if lines are available.
@@ -170,74 +163,57 @@ class TelnetClient(object):
         if count > 0:
             cmd = self.command_list.pop(0)
 
-        # If that was the last line, turn off lines_pending
         if count == 1:
             self.cmd_ready = False
         return cmd
 
-    def send(self, text):
-        """
-        Send raw text to the distant end.
-        """
+    def send(self, text: str) -> None:
+        """Send raw text to the distant end."""
         if text:
             self.send_buffer += text.replace('\n', '\r\n')
             self.send_pending = True
 
-    def send_cc(self, text):
-        """
-        Send text with caret codes converted to ansi.
-        """
+    def send_cc(self, text: str) -> None:
+        """Send text with caret codes converted to ansi."""
         self.send(colorize(text, self.use_ansi))
 
-    def send_wrapped(self, text):
-        """
-        Send text padded and wrapped to the user's screen width.
-        """
+    def send_wrapped(self, text: str) -> None:
+        """Send text padded and wrapped to the user's screen width."""
         lines = word_wrap(text, self.columns)
         for line in lines:
             self.send_cc(line + '\n')
 
-    def deactivate(self):
-        """
-        Set the client to disconnect on the next server poll.
-        """
+    def deactivate(self) -> None:
+        """Set the client to disconnect on the next server poll."""
         self.active = False
 
-    def addrport(self):
-        """
-        Return the client's IP address and port number as a string.
-        """
-        return "{}:{}".format(self.address, self.port)
+    def addrport(self) -> str:
+        """Return the client's IP address and port number as a string."""
+        return f"{self.address}:{self.port}"
 
-    def idle(self):
+    def idle(self) -> float:
         """
-        Returns the number of seconds that have elasped since the client
+        Returns the number of seconds that have elapsed since the client
         last sent us some input.
         """
         return time.time() - self.last_input_time
 
-    def duration(self):
-        """
-        Returns the number of seconds the client has been connected.
-        """
+    def duration(self) -> float:
+        """Returns the number of seconds the client has been connected."""
         return time.time() - self.connect_time
 
-    def request_do_sga(self):
-        """
-        Request client to Suppress Go-Ahead.  See RFC 858.
-        """
+    def request_do_sga(self) -> None:
+        """Request client to Suppress Go-Ahead. See RFC 858."""
         self._iac_do(SGA)
         self._note_reply_pending(SGA, True)
 
-    def request_will_echo(self):
-        """
-        Tell the client that we would like to echo their text.  See RFC 857.
-        """
+    def request_will_echo(self) -> None:
+        """Tell the client that we would like to echo their text. See RFC 857."""
         self._iac_will(ECHO)
         self._note_reply_pending(ECHO, True)
         self.telnet_echo = True
 
-    def request_wont_echo(self):
+    def request_wont_echo(self) -> None:
         """
         Tell the client that we would like to stop echoing their text.
         See RFC 857.
@@ -246,49 +222,36 @@ class TelnetClient(object):
         self._note_reply_pending(ECHO, True)
         self.telnet_echo = False
 
-    def password_mode_on(self):
-        """
-        Tell client we will echo (but don't) so typed passwords don't show.
-        """
+    def password_mode_on(self) -> None:
+        """Tell client we will echo (but don't) so typed passwords don't show."""
         self._iac_will(ECHO)
         self._note_reply_pending(ECHO, True)
 
-    def password_mode_off(self):
-        """
-        Tell client we are done echoing (we lied) and show typing again.
-        """
+    def password_mode_off(self) -> None:
+        """Tell client we are done echoing (we lied) and show typing again."""
         self._iac_wont(ECHO)
         self._note_reply_pending(ECHO, True)
 
-    def request_naws(self):
-        """
-        Request to Negotiate About Window Size.  See RFC 1073.
-        """
+    def request_naws(self) -> None:
+        """Request to Negotiate About Window Size. See RFC 1073."""
         self._iac_do(NAWS)
         self._note_reply_pending(NAWS, True)
 
-    def request_terminal_type(self):
+    def request_terminal_type(self) -> None:
         """
         Begins the Telnet negotiations to request the terminal type from
-        the client.  See RFC 884.
+        the client. See RFC 884.
         """
         self._iac_do(TTYPE)
         self._note_reply_pending(TTYPE, True)
 
-    def socket_send(self):
-        """
-        Called by TelnetServer when send data is ready.
-        """
+    def socket_send(self) -> None:
+        """Called by TelnetServer when send data is ready."""
         if len(self.send_buffer):
             try:
-                if PYTHON_2:
-                    sent = self.sock.send(self.send_buffer)
-                else:
-                    # convert to ansi before sending
-                    sent = self.sock.send(bytes(self.send_buffer, self.encoding))
-            except socket.error as err:
-                LOG.error("SEND error '{}' from {}".format(
-                    err, self.addrport()))
+                sent = self.sock.send(bytes(self.send_buffer, self.encoding))
+            except OSError as err:
+                LOG.error(f"SEND error '{err}' from {self.addrport()}")
                 self.active = False
                 return
             self.bytes_sent += sent
@@ -301,13 +264,9 @@ class TelnetClient(object):
         Called by TelnetServer when recv data is ready.
         """
         try:
-            if PYTHON_2:
-                data = self.sock.recv(2048)
-            else:
-                data = self._decoder.decode(self.sock.recv(2048))
-        except socket.error as err:
-            LOG.error("RECIEVE socket error '{}' from {}".format(
-                err, self.addrport()))
+            data = self._decoder.decode(self.sock.recv(2048))
+        except OSError as err:
+            LOG.error(f"RECIEVE socket error '{err}' from {self.addrport()}")
             raise ConnectionLost()
 
         # Did they close the connection?
@@ -429,7 +388,7 @@ class TelnetClient(object):
         """
         Handle incoming Telnet commands that are two bytes long.
         """
-        LOG.debug("Got two byte cmd '{}'".format(ord(cmd)))
+        LOG.debug(f"Got two byte cmd '{ord(cmd)}'")
 
         if cmd == SB:
             # Begin capturing a sub-negotiation string
@@ -476,7 +435,7 @@ class TelnetClient(object):
         Handle incoming Telnet commmands that are three bytes long.
         """
         cmd = self.telnet_got_cmd
-        LOG.debug("Got three byte cmd {}:{}".format(ord(cmd), ord(option)))
+        LOG.debug(f"Got three byte cmd {ord(cmd)}:{ord(option)}")
 
         # Incoming DO's and DONT's refer to the status of this end
         if cmd == DO:
@@ -544,8 +503,7 @@ class TelnetClient(object):
                     self._note_reply_pending(TTYPE, False)
                     self._note_remote_option(TTYPE, True)
                     # Tell them to send their terminal type
-                    self.send("{}{}{}{}{}{}".format(IAC, SB, TTYPE, SEND, IAC,
-                                                    SE))
+                    self.send(f"{IAC}{SB}{TTYPE}{SEND}{IAC}{SE}")
 
                 elif (self._check_remote_option(TTYPE) is False
                       or self._check_remote_option(TTYPE) is UNKNOWN):
@@ -591,7 +549,7 @@ class TelnetClient(object):
 
             if bloc[0] == TTYPE and bloc[1] == IS:
                 self.terminal_type = bloc[2:]
-                LOG.debug("Terminal type = '{}'".format(self.terminal_type))
+                LOG.debug(f"Terminal type = '{self.terminal_type}'")
 
             if bloc[0] == NAWS:
                 if len(bloc) != 5:
@@ -600,7 +558,7 @@ class TelnetClient(object):
                     self.columns = (256 * ord(bloc[1])) + ord(bloc[2])
                     self.rows = (256 * ord(bloc[3])) + ord(bloc[4])
 
-                LOG.info("Screen is {} x {}".format(self.columns, self.rows))
+                LOG.info(f"Screen is {self.columns} x {self.rows}")
 
         self.telnet_sb_buffer = ''
 
@@ -658,22 +616,22 @@ class TelnetClient(object):
         """
         Send a Telnet IAC "DO" sequence.
         """
-        self.send("{}{}{}".format(IAC, DO, option))
+        self.send(f"{IAC}{DO}{option}")
 
     def _iac_dont(self, option):
         """
         Send a Telnet IAC "DONT" sequence.
         """
-        self.send("{}{}{}".format(IAC, DONT, option))
+        self.send(f"{IAC}{DONT}{option}")
 
     def _iac_will(self, option):
         """
         Send a Telnet IAC "WILL" sequence.
         """
-        self.send("{}{}{}".format(IAC, WILL, option))
+        self.send(f"{IAC}{WILL}{option}")
 
     def _iac_wont(self, option):
         """
         Send a Telnet IAC "WONT" sequence.
         """
-        self.send("{}{}{}".format(IAC, WONT, option))
+        self.send(f"{IAC}{WONT}{option}")

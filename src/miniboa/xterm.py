@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
 """
 Support for color and formatting for Xterm style clients.
 """
+from __future__ import annotations
 
 import re
 
@@ -89,18 +89,15 @@ _ANSI_CODES = (
 )
 
 
-def strip_caret_codes(text):
-    """
-    Strip out any caret codes from a string.
-    """
-    # temporarily escape out ^^
+def strip_caret_codes(text: str) -> str:
+    """Strip out any caret codes from a string."""
     text = text.replace('^^', '\x00')
-    for token, foo in _ANSI_CODES:
+    for token, _ in _ANSI_CODES:
         text = text.replace(token, '')
     return text.replace('\x00', '^')
 
 
-def colorize(text, ansi=True):
+def colorize(text: str, ansi: bool = True) -> str:
     """
     If the client wants ansi, replace the tokens with ansi sequences --
     otherwise, simply strip them out.
@@ -115,13 +112,10 @@ def colorize(text, ansi=True):
     return text
 
 
-def word_wrap(text, columns=80, indent=4, padding=2):
-    """
-    Given a block of text, breaks into a list of lines wrapped to
-    length.
-    """
+def word_wrap(text: str, columns: int = 80, indent: int = 4, padding: int = 2) -> list[str]:
+    """Given a block of text, break into a list of lines wrapped to length."""
     paragraphs = _PARA_BREAK.split(text)
-    lines = []
+    lines: list[str] = []
     columns -= padding
     for para in paragraphs:
         if para.isspace():
