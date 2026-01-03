@@ -1,15 +1,19 @@
-# -*- coding: utf-8 -*-
 """
 Handle Asynchronous Telnet Connections.
 """
+from __future__ import annotations
 
 import logging
 import select
 import socket
 import sys
+from collections.abc import Callable, ValuesView
+from typing import TYPE_CHECKING
 
-from .telnet import ConnectionLost
-from .telnet import TelnetClient
+from .telnet import ConnectionLost, TelnetClient
+
+if TYPE_CHECKING:
+    from socket import AddressFamily
 
 # Cap sockets to 512 on Windows because winsock can only process 512 at time
 # Cap sockets to 1000 on UNIX because you can only have 1024 file descriptors
@@ -18,39 +22,34 @@ MAX_CONNECTIONS = 500 if sys.platform == 'win32' else 1000
 LOG = logging.getLogger(__name__)
 
 
-# Dummy Connection Handlers
-def _on_connect(client):
-    """
-    Placeholder new connection handler.
-    """
-    LOG.info("++ Opened connection to {}, sending greeting...".format(
-        client.addrport()))
+def _on_connect(client: TelnetClient) -> None:
+    """Placeholder new connection handler."""
+    LOG.info(f"++ Opened connection to {client.addrport()}, sending greeting...")
     client.send("Hello, my friend. Stay awhile and listen.\n")
 
 
-def _on_disconnect(client):
-    """
-    Placeholder lost connection handler.
-    """
-    LOG.info("-- Lost connection to %s".format(client.addrport()))
+def _on_disconnect(client: TelnetClient) -> None:
+    """Placeholder lost connection handler."""
+    LOG.info(f"-- Lost connection to {client.addrport()}")
 
 
-# Telnet Server
-class TelnetServer(object):
+class TelnetServer:
     """
     Poll sockets for new connections and sending/receiving data from clients.
     """
 
-    def __init__(self,
-                 port=7777,
-                 address='',
-                 on_connect=_on_connect,
-                 on_disconnect=_on_disconnect,
-                 max_connections=MAX_CONNECTIONS,
-                 timeout=0.05,
-                 client_class=None,
-                 socket_family=None,
-                 encoding='cp1252'):
+    def __init__(
+        self,
+        port: int = 7777,
+        address: str = '',
+        on_connect: Callable[[TelnetClient], None] = _on_connect,
+        on_disconnect: Callable[[TelnetClient], None] = _on_disconnect,
+        max_connections: int = MAX_CONNECTIONS,
+        timeout: float = 0.05,
+        client_class: type[TelnetClient] | None = None,
+        socket_family: AddressFamily | None = None,
+        encoding: str = 'cp1252',
+    ) -> None:
         """
         Create a new Telnet Server.
 
@@ -103,7 +102,7 @@ class TelnetServer(object):
         try:
             server_socket.bind((address, port))
             server_socket.listen(5)
-        except socket.error as err:
+        except OSError as err:
             LOG.critical("Unable to create the server socket: " + str(err))
             raise
 
@@ -114,31 +113,25 @@ class TelnetServer(object):
         # key = file descriptor, value = self.client_class (see miniboa.telnet)
         self.clients = {}
 
-    def stop(self):
-        """
-        Disconnects the clients and shuts down the server
-        """
-        for clients in self.client_list():
-            clients.sock.close()
+    def stop(self) -> None:
+        """Disconnect all clients and shut down the server."""
+        for client in self.client_list():
+            client.sock.close()
         self.server_socket.close()
 
-    def client_count(self):
-        """
-        Returns the number of active connections.
-        """
+    def client_count(self) -> int:
+        """Return the number of active connections."""
         return len(self.clients)
 
-    def client_list(self):
-        """
-        Returns a list of connected clients.
-        """
+    def client_list(self) -> ValuesView[TelnetClient]:
+        """Return a view of connected clients."""
         return self.clients.values()
 
-    def poll(self):
+    def poll(self) -> None:
         """
         Perform a non-blocking scan of recv and send states on the server
-        and client connection sockets.  Process new connection requests,
-        read incomming data, and send outgoing data.  Sends and receives may
+        and client connection sockets. Process new connection requests,
+        read incoming data, and send outgoing data. Sends and receives may
         be partial.
         """
         # Build a list of connections to test for receive data pending
@@ -167,9 +160,9 @@ class TelnetServer(object):
         try:
             rlist, slist, elist = select.select(recv_list, send_list, [],
                                                 self.timeout)
-        except select.error as err:
+        except OSError as err:
             # If we can't even use select(), game over man, game over
-            LOG.critical("SELECT socket error '{}'".format(str(err)))
+            LOG.critical(f"SELECT socket error '{str(err)}'")
             raise
 
         # Process socket file descriptors with data to recieve
@@ -180,9 +173,8 @@ class TelnetServer(object):
 
                 try:
                     sock, addr_tup = self.server_socket.accept()
-                except socket.error as err:
-                    LOG.error("ACCEPT socket error '{}:{}'.".format(
-                        err[0], err[1]))
+                except OSError as err:
+                    LOG.error(f"ACCEPT socket error '{err[0]}:{err[1]}'.")
                     continue
 
                 # Check for maximum connections
