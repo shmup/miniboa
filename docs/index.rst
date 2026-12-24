@@ -68,7 +68,7 @@ You can set or change these after creating the server:
 - **timeout** - length of time to wait on user input during a pol(). Default is .005 seconds. Increasing this value also lowers CPU usage.
 - **Server** Methods
 - **poll()** - this is where the server looks for new connections and processes existing connection that need to send and/or receive blocks of data with the players. A call to this method needs to be made from within your program's game loop.
-- **connection_count()** - returns the number of current connections.
+- **client_count()** - returns the number of current connections.
 - **client_list()** - returns a list of the current client objects.
 
 Here's a simple example with custom on_connect() and on_disconnect() handlers:
@@ -126,7 +126,7 @@ The client buffers user's input and breaks it into lines of text that can be ret
 
 - **send()** - append the given text to the client's send buffer which is actually transmitted during a TelnetServer.poll() call. Python newlines ('\n') are automatically converted to '\r\n' (carriage return + new line) per Telnet specifications.
 - **send_bytes()** - append raw bytes to the send buffer, skipping the text encoding. Use this for telnet sequences such as GMCP.
-- **send_cc()** - send the given text and convert caret codes into ANSI color sequences. See the Wiki for a list of caret codes. See http://code.google.com/p/miniboa/wiki/CaretCodes for a list.
+- **send_cc()** - send the given text and convert caret codes into ANSI color sequences. See https://github.com/shmup/miniboa/blob/wiki/CaretCodes.md for a list.
 - **send_wrapped** - send the given text wrapped to the user's terminal width. Requires a prior NAWS sequence. Caret codes are converted to ANSI sequences via send_cc().
 - **get_command()** - returns a line of user input or None (if nothing). You can also check the property client.cmd_ready to see if input is available. Carriage returns and newlines are stripped.
 - **addrport()** - returns the client's IP address and port number in the format '127.0.0.1:12345'.
@@ -138,7 +138,7 @@ The client buffers user's input and breaks it into lines of text that can be ret
 - **request_will_echo()** - Tell the distant end that we would like to echo their text. See RFC 857.
 - **request_wont_echo()** - Tell the distant end that we would like to stop echoing their text. See RFC 857.
 - **request_naws()** - Request to Negotiate About Window Size. Results will be stored in the properties client.columns and client.rows. See RFC 1073.
-- **request_terminal_type()** - Begins the Telnet negotiations to request the terminal type from the distant end. Result will be stored in the property client.terminal_type. See RFC 779. See http://code.google.com/p/miniboa/wiki/TerminalTypes for a list of terminal types that I've found so far.
+- **request_terminal_type()** - Begins the Telnet negotiations to request the terminal type from the distant end. Result will be stored in the property client.terminal_type. See RFC 779. See https://github.com/shmup/miniboa/blob/wiki/TerminalTypes.md for a list of terminal types that I've found so far.
 
 Keep in mind that request_naws() and request_terminal_type() are not instantaneous. When you call them, a special byte sequence is added to the client's send buffer and wont actually transmit until the next server.poll() call. Then the distant end has to reply (assuming they support them) and those replies require another server.poll() to process the socket's input.
 

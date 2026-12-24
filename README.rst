@@ -65,7 +65,7 @@ But you probably want to do something with the connecting/disconnecting clients:
         port=3333,
         address='',
         on_connect=on_connect,
-        on_disconnect=on_disconnect
+        on_disconnect=on_disconnect,
         encoding='utf-8')
 
     while True:
