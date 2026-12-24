@@ -166,3 +166,53 @@ class TestFullFlow:
             assert srv.client_count() == 0
         finally:
             srv.stop()
+
+    def test_send_then_deactivate(self):
+        """Text queued before deactivate() arrives before the disconnect."""
+        clients: list[TelnetClient] = []
+        srv = TelnetServer(
+            port=7795,
+            on_connect=lambda c: clients.append(c),
+            on_disconnect=lambda c: clients.remove(c),
+            timeout=0.05,
+        )
+        try:
+            sock = socket.socket()
+            sock.settimeout(1.0)
+            sock.connect(('127.0.0.1', 7795))
+            srv.poll()
+
+            clients[0].send("Goodbye!")
+            clients[0].deactivate()
+            srv.poll()
+
+            assert sock.recv(1024) == b"Goodbye!"
+            assert sock.recv(1024) == b""
+            assert srv.client_count() == 0
+        finally:
+            sock.close()
+            srv.stop()
+
+    def test_deactivate_does_not_block_on_stalled_client(self):
+        """A client that never reads can't hold up the server when dropped."""
+        clients: list[TelnetClient] = []
+        srv = TelnetServer(
+            port=7796,
+            on_connect=lambda c: clients.append(c),
+            timeout=0.05,
+        )
+        try:
+            sock = socket.socket()
+            sock.connect(('127.0.0.1', 7796))
+            srv.poll()
+
+            clients[0].send("x" * 20_000_000)
+            clients[0].deactivate()
+            start = time.monotonic()
+            srv.poll()
+
+            assert time.monotonic() - start < 1.0
+            assert srv.client_count() == 0
+        finally:
+            sock.close()
+            srv.stop()

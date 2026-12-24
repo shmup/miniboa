@@ -127,6 +127,18 @@ class TelnetServer:
         """Return a view of connected clients."""
         return self.clients.values()
 
+    def _send_remaining(self, client: TelnetClient) -> None:
+        """
+        Try once to send what a disconnecting client still has queued.
+        Non-blocking, so a client that stopped reading can't stall the server.
+        """
+        if client.send_buffer:
+            try:
+                client.sock.setblocking(False)
+            except OSError:
+                return
+            client.socket_send()
+
     def poll(self) -> None:
         """
         Perform a non-blocking scan of recv and send states on the server
@@ -144,6 +156,7 @@ class TelnetServer:
                 recv_list.append(client.fileno)
             else:
                 self.on_disconnect(client)
+                self._send_remaining(client)
                 del_list.append(client.fileno)
 
         # Delete inactive connections from the dictionary

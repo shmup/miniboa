@@ -262,3 +262,35 @@ class TestAsyncTelnetServerData:
                 await task
             except asyncio.CancelledError:
                 pass
+
+    @pytest.mark.asyncio
+    async def test_send_then_deactivate(self):
+        """Text queued before deactivate() arrives before the disconnect."""
+        clients: list[TelnetClient] = []
+
+        server = AsyncTelnetServer(
+            port=7808,
+            on_connect=lambda c: clients.append(c),
+        )
+        task = asyncio.create_task(server.start())
+        try:
+            await asyncio.sleep(0.1)
+
+            reader, writer = await asyncio.open_connection('127.0.0.1', 7808)
+            await asyncio.sleep(0.1)
+
+            clients[0].send("Goodbye!")
+            clients[0].deactivate()
+
+            data = await asyncio.wait_for(reader.read(), timeout=1.0)
+            assert data == b"Goodbye!"
+
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            await server.stop()
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass

@@ -189,8 +189,13 @@ class AsyncTelnetServer:
             except Exception:
                 pass
 
-            # Close writer
+            # Close writer, which sends anything written to it first
             try:
+                if client.send_buffer:
+                    writer.write(client.send_buffer)
+                    client.bytes_sent += len(client.send_buffer)
+                    client.send_buffer = b''
+                    client.send_pending = False
                 writer.close()
                 await writer.wait_closed()
             except Exception:
