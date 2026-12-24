@@ -88,6 +88,17 @@ This will launch a server listening on the default port, that accepts Telnet con
 
 Further documentation can be `found here <https://github.com/shmup/miniboa/blob/master/docs/index.rst/>`_.
 
+----------------
+Upgrading to 2.0
+----------------
+
+- Python 3.10+ is required. Older Pythons will keep getting 1.0.9 from pip.
+- ``miniboa.mbasync`` is now ``miniboa.server``. ``from miniboa import TelnetServer`` still works.
+- ``client.send_buffer`` is bytes.
+- Text that doesn't fit the server's encoding raises in ``send()`` instead of ``poll()``.
+
+See the `release notes <https://github.com/shmup/miniboa/releases>`_ for everything else.
+
 =========
 Copyright
 =========

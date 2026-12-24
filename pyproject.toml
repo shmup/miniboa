@@ -32,6 +32,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/shmup/miniboa"
 Repository = "https://github.com/shmup/miniboa"
+Changelog = "https://github.com/shmup/miniboa/releases"
 
 [project.optional-dependencies]
 dev = [
