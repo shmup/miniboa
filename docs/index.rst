@@ -16,7 +16,7 @@ Features
 - Single threaded - light on resources with excellent performance.
 - Runs under your game loop - you decide when to poll for data.
 - Supports 1000 users under Linux and 512 under Windows (untested).
-- Miniboa is compatable with both Python 2.6, 2.7, and 3.
+- Requires Python 3.10+
 
 -----------
 Quick Start
@@ -30,7 +30,7 @@ For example, let's say Mike and Joe connect to your MUD server. Telnet Server wi
 Telnet Server
 -------------
 
-Telnet servers are instances of the TelnetServer class from miniboa.async. Creating a Telnet Server is pretty simple. In fact, you can run one with the following three lines of code:
+Telnet servers are instances of the TelnetServer class from miniboa.server. Creating a Telnet Server is pretty simple. In fact, you can run one with the following three lines of code:
 
 .. code-block:: python
     from miniboa import TelnetServer
@@ -98,7 +98,7 @@ Here's a simple example with custom on_connect() and on_disconnect() handlers:
     server.on_connect=my_on_connect
     server.on_disconnect=my_on_disconnect
 
-    print "\n\nStarting server on port %d.  CTRL-C to interrupt.\n" % server.port
+    print("\n\nStarting server on port %d.  CTRL-C to interrupt.\n" % server.port)
     while True:
         server.poll()
 
@@ -125,6 +125,7 @@ The client buffers user's input and breaks it into lines of text that can be ret
 **Client Methods**
 
 - **send()** - append the given text to the client's send buffer which is actually transmitted during a TelnetServer.poll() call. Python newlines ('\n') are automatically converted to '\r\n' (carriage return + new line) per Telnet specifications.
+- **send_bytes()** - append raw bytes to the send buffer, skipping the text encoding. Use this for telnet sequences such as GMCP.
 - **send_cc()** - send the given text and convert caret codes into ANSI color sequences. See the Wiki for a list of caret codes. See http://code.google.com/p/miniboa/wiki/CaretCodes for a list.
 - **send_wrapped** - send the given text wrapped to the user's terminal width. Requires a prior NAWS sequence. Caret codes are converted to ANSI sequences via send_cc().
 - **get_command()** - returns a line of user input or None (if nothing). You can also check the property client.cmd_ready to see if input is available. Carriage returns and newlines are stripped.
