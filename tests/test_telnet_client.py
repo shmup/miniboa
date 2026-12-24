@@ -175,6 +175,38 @@ class TestTelnetClientEcho:
         assert f"{IAC}{WONT}{ECHO}" in client.send_buffer.decode("latin-1")
 
 
+class TestTelnetClientLineEditing:
+    """Backspace and Enter from clients that send each key as it's typed."""
+
+    def test_backspace_edits_the_line(self):
+        client = make_client()
+        client._process_data(b'lok\x7f\x08ook\r\n')
+        assert client.get_command() == 'look'
+        assert client.send_buffer == b''
+
+    def test_backspace_erases_echoed_character(self):
+        client = make_client()
+        client.telnet_echo = True
+        client._process_data('é\x7f'.encode())
+        assert client.recv_buffer == ''
+        assert client.send_buffer == 'é\b \b'.encode()
+
+    def test_backspace_stops_at_line_start(self):
+        client = make_client()
+        client.telnet_echo = True
+        client._process_data(b'\x7f')
+        assert client.send_buffer == b''
+        client._process_data(b'look\r\n\x7fnorth\r\n')
+        assert client.command_list == ['look', 'north']
+
+    def test_enter_as_cr_nul(self):
+        client = make_client()
+        client._process_data(b'look\r')
+        client._process_data(b'\x00north\r\x00')
+        assert client.command_list == ['look', 'north']
+        assert client.recv_buffer == ''
+
+
 class TestTelnetClientIAC:
     """Tests for IAC command handling."""
 

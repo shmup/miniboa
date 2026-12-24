@@ -313,11 +313,25 @@ class TelnetClient:
         # if (byte >= ' ' and byte <= '~') or byte == '\n':
 
         # Empty until a multi-byte character is complete
-        text = self._decoder.decode(bytes([ord(byte)]))
-        if self.telnet_echo:
-            for char in text:
+        for char in self._decoder.decode(bytes([ord(byte)])):
+            if char in '\b\x7f':
+                self._erase_char()
+                continue
+            # Some clients send Enter as CR NUL when we do the echoing
+            if char == '\0' and self.recv_buffer.endswith('\r'):
+                char = '\n'
+            if self.telnet_echo:
                 self._echo_char(char)
-        self.recv_buffer += text
+            self.recv_buffer += char
+
+    def _erase_char(self):
+        """
+        Handle a backspace, stopping at the start of the current line.
+        """
+        if self.recv_buffer and self.recv_buffer[-1] not in '\r\n':
+            self.recv_buffer = self.recv_buffer[:-1]
+            if self.telnet_echo:
+                self.send_bytes(b'\b \b')
 
     def _echo_char(self, char):
         """
