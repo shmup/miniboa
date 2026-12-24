@@ -352,3 +352,4 @@ class TestNonLatinEncoding:
         client.telnet_echo = True
         client._process_data(b'\x81')
         assert client.send_buffer == b'?'
+        assert client.send_pending is True

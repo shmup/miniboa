@@ -324,12 +324,12 @@ class TelnetClient:
         Echo a character back to the client and convert LF into CRLF.
         """
         if char == '\n':
-            self.send_buffer += b'\r'
+            self.send_bytes(b'\r')
         if self.telnet_echo_password:
-            self.send_buffer += b'*'
+            self.send_bytes(b'*')
         else:
             # Undecodable input becomes U+FFFD, which cp1252 can't encode
-            self.send_buffer += char.encode(self.encoding, 'replace')
+            self.send_bytes(char.encode(self.encoding, 'replace'))
 
     def _iac_sniffer(self, byte):
         """
