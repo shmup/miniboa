@@ -120,7 +120,7 @@ class TelnetClient:
         self.columns = 80
         self.rows = 24
         self.send_pending = False
-        self.send_buffer = ''
+        self.send_buffer = b''
         self.recv_buffer = ''
         self.bytes_sent = 0
         self.bytes_received = 0
@@ -170,7 +170,12 @@ class TelnetClient:
     def send(self, text: str) -> None:
         """Send raw text to the distant end."""
         if text:
-            self.send_buffer += text.replace('\n', '\r\n')
+            self.send_bytes(text.replace('\n', '\r\n').encode(self.encoding))
+
+    def send_bytes(self, data: bytes) -> None:
+        """Send bytes untouched, e.g. telnet sequences. Skips the text encoding."""
+        if data:
+            self.send_buffer += data
             self.send_pending = True
 
     def send_cc(self, text: str) -> None:
@@ -249,7 +254,7 @@ class TelnetClient:
         """Called by TelnetServer when send data is ready."""
         if len(self.send_buffer):
             try:
-                sent = self.sock.send(bytes(self.send_buffer, self.encoding))
+                sent = self.sock.send(self.send_buffer)
             except OSError as err:
                 LOG.error(f"SEND error '{err}' from {self.addrport()}")
                 self.active = False
@@ -264,24 +269,30 @@ class TelnetClient:
         Called by TelnetServer when recv data is ready.
         """
         try:
-            data = self._decoder.decode(self.sock.recv(2048))
+            data = self.sock.recv(2048)
         except OSError as err:
             LOG.error(f"RECIEVE socket error '{err}' from {self.addrport()}")
             raise ConnectionLost()
 
         # Did they close the connection?
-        size = len(data)
-        if size == 0:
+        if not data:
             LOG.debug("No data recieved, client closed connection")
             raise ConnectionLost()
 
+        self._process_data(data)
+
+    def _process_data(self, data: bytes) -> None:
+        """
+        Strip telnet commands from received bytes and queue any whole lines.
+        """
         # Update some trackers
         self.last_input_time = time.time()
-        self.bytes_received += size
+        self.bytes_received += len(data)
 
-        # Test for telnet commands
+        # Test for telnet commands. These are raw bytes whatever the text
+        # encoding is, so chr() maps each one to the constants above.
         for byte in data:
-            self._iac_sniffer(byte)
+            self._iac_sniffer(chr(byte))
 
         # Look for newline characters to get whole lines from the buffer
         while True:
@@ -300,20 +311,25 @@ class TelnetClient:
         """
         # Filter out non-printing characters
         # if (byte >= ' ' and byte <= '~') or byte == '\n':
-        if self.telnet_echo:
-            self._echo_byte(byte)
-        self.recv_buffer += byte
 
-    def _echo_byte(self, byte):
+        # Empty until a multi-byte character is complete
+        text = self._decoder.decode(bytes([ord(byte)]))
+        if self.telnet_echo:
+            for char in text:
+                self._echo_char(char)
+        self.recv_buffer += text
+
+    def _echo_char(self, char):
         """
         Echo a character back to the client and convert LF into CRLF.
         """
-        if byte == '\n':
-            self.send_buffer += '\r'
+        if char == '\n':
+            self.send_buffer += b'\r'
         if self.telnet_echo_password:
-            self.send_buffer += '*'
+            self.send_buffer += b'*'
         else:
-            self.send_buffer += byte
+            # Undecodable input becomes U+FFFD, which cp1252 can't encode
+            self.send_buffer += char.encode(self.encoding, 'replace')
 
     def _iac_sniffer(self, byte):
         """
@@ -503,7 +519,7 @@ class TelnetClient:
                     self._note_reply_pending(TTYPE, False)
                     self._note_remote_option(TTYPE, True)
                     # Tell them to send their terminal type
-                    self.send(f"{IAC}{SB}{TTYPE}{SEND}{IAC}{SE}")
+                    self._send_iac(f"{IAC}{SB}{TTYPE}{SEND}{IAC}{SE}")
 
                 elif (self._check_remote_option(TTYPE) is False
                       or self._check_remote_option(TTYPE) is UNKNOWN):
@@ -612,26 +628,32 @@ class TelnetClient:
         self.telnet_opt_dict[option].reply_pending = state
 
     # Telnet Command Shortcuts
+    def _send_iac(self, sequence):
+        """
+        Send a Telnet sequence. latin-1 maps chr(0-255) to the same byte.
+        """
+        self.send_bytes(sequence.encode('latin-1'))
+
     def _iac_do(self, option):
         """
         Send a Telnet IAC "DO" sequence.
         """
-        self.send(f"{IAC}{DO}{option}")
+        self._send_iac(f"{IAC}{DO}{option}")
 
     def _iac_dont(self, option):
         """
         Send a Telnet IAC "DONT" sequence.
         """
-        self.send(f"{IAC}{DONT}{option}")
+        self._send_iac(f"{IAC}{DONT}{option}")
 
     def _iac_will(self, option):
         """
         Send a Telnet IAC "WILL" sequence.
         """
-        self.send(f"{IAC}{WILL}{option}")
+        self._send_iac(f"{IAC}{WILL}{option}")
 
     def _iac_wont(self, option):
         """
         Send a Telnet IAC "WONT" sequence.
         """
-        self.send(f"{IAC}{WONT}{option}")
+        self._send_iac(f"{IAC}{WONT}{option}")

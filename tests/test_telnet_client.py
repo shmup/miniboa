@@ -76,32 +76,32 @@ class TestTelnetClientSend:
     def test_send_converts_newlines(self):
         client = make_client()
         client.send("line1\nline2")
-        assert client.send_buffer == "line1\r\nline2"
+        assert client.send_buffer == b"line1\r\nline2"
 
     def test_send_empty_does_nothing(self):
         client = make_client()
         client.send("")
         assert client.send_pending is False
-        assert client.send_buffer == ""
+        assert client.send_buffer == b""
 
     def test_send_cc_converts_colors(self):
         client = make_client()
         client.use_ansi = True
         client.send_cc("^rRed")
-        assert "\x1b[22;31m" in client.send_buffer
+        assert "\x1b[22;31m" in client.send_buffer.decode("latin-1")
 
     def test_send_cc_strips_when_no_ansi(self):
         client = make_client()
         client.use_ansi = False
         client.send_cc("^rRed")
-        assert client.send_buffer == "Red"
+        assert client.send_buffer == b"Red"
 
     def test_send_wrapped(self):
         client = make_client()
         client.columns = 40
         client.send_wrapped("word " * 20)
         # Should have multiple lines with CRLF
-        assert "\r\n" in client.send_buffer
+        assert "\r\n" in client.send_buffer.decode("latin-1")
 
 
 class TestTelnetClientRecv:
@@ -153,26 +153,26 @@ class TestTelnetClientEcho:
         client.request_will_echo()
         assert client.telnet_echo is True
         # Should send IAC WILL ECHO
-        assert f"{IAC}{WILL}{ECHO}" in client.send_buffer
+        assert f"{IAC}{WILL}{ECHO}" in client.send_buffer.decode("latin-1")
 
     def test_request_wont_echo(self):
         client = make_client()
         client.telnet_echo = True
         client.request_wont_echo()
         assert client.telnet_echo is False
-        assert f"{IAC}{WONT}{ECHO}" in client.send_buffer
+        assert f"{IAC}{WONT}{ECHO}" in client.send_buffer.decode("latin-1")
 
     def test_password_mode_on(self):
         client = make_client()
         client.password_mode_on()
         # Should send IAC WILL ECHO (so client doesn't echo)
-        assert f"{IAC}{WILL}{ECHO}" in client.send_buffer
+        assert f"{IAC}{WILL}{ECHO}" in client.send_buffer.decode("latin-1")
 
     def test_password_mode_off(self):
         client = make_client()
         client.password_mode_off()
         # Should send IAC WONT ECHO
-        assert f"{IAC}{WONT}{ECHO}" in client.send_buffer
+        assert f"{IAC}{WONT}{ECHO}" in client.send_buffer.decode("latin-1")
 
 
 class TestTelnetClientIAC:
@@ -204,7 +204,7 @@ class TestTelnetClientIAC:
         client = make_client()
         # First request NAWS so client knows we want it
         client.request_naws()
-        client.send_buffer = ''  # clear the request
+        client.send_buffer = b''  # clear the request
 
         # Simulate IAC WILL NAWS response
         client._iac_sniffer(IAC)
@@ -217,17 +217,17 @@ class TestTelnetClientIAC:
     def test_request_naws(self):
         client = make_client()
         client.request_naws()
-        assert f"{IAC}{DO}{NAWS}" in client.send_buffer
+        assert f"{IAC}{DO}{NAWS}" in client.send_buffer.decode("latin-1")
 
     def test_request_do_sga(self):
         client = make_client()
         client.request_do_sga()
-        assert f"{IAC}{DO}{SGA}" in client.send_buffer
+        assert f"{IAC}{DO}{SGA}" in client.send_buffer.decode("latin-1")
 
     def test_request_terminal_type(self):
         client = make_client()
         client.request_terminal_type()
-        assert f"{IAC}{DO}{TTYPE}" in client.send_buffer
+        assert f"{IAC}{DO}{TTYPE}" in client.send_buffer.decode("latin-1")
 
 
 class TestTelnetClientNAWS:
@@ -237,7 +237,7 @@ class TestTelnetClientNAWS:
         client = make_client()
         # Request NAWS first
         client.request_naws()
-        client.send_buffer = ''
+        client.send_buffer = b''
 
         # Simulate client sending window size: 120 x 40
         # Format: IAC SB NAWS <width-high> <width-low> <height-high> <height-low> IAC SE
@@ -270,7 +270,7 @@ class TestTelnetClientTerminalType:
         client = make_client()
         # Request terminal type first
         client.request_terminal_type()
-        client.send_buffer = ''
+        client.send_buffer = b''
 
         # Simulate client responding with terminal type
         # Format: IAC SB TTYPE IS <type> IAC SE
@@ -318,3 +318,37 @@ class TestConnectionLost:
             raise ConnectionLost("Client disconnected")
         except ConnectionLost as e:
             assert str(e) == "Client disconnected"
+
+
+class TestNonLatinEncoding:
+    """Telnet sequences must survive whatever the text encoding is."""
+
+    def test_negotiation_mixed_with_text(self):
+        client = make_client('utf-8')
+        client.request_naws()
+        assert client.send_buffer == b'\xff\xfd\x1f'
+
+        # a NAWS reply landing in the middle of a two-byte character
+        client._process_data(b'caf\xc3\xff\xfb\x1f\xff\xfa\x1f\x00\x78\x00\x28\xff\xf0\xa9\n')
+        assert (client.columns, client.rows) == (120, 40)
+        assert client.get_command() == 'café'
+
+    def test_partial_character_is_not_a_disconnect(self):
+        client = make_client('utf-8')
+        client.sock.recv.side_effect = [b'\xc3', b'\xa9\n']
+        client.socket_recv()
+        client.socket_recv()
+        assert client.get_command() == 'é'
+
+    def test_partial_send_keeps_remaining_bytes(self):
+        client = make_client('utf-8')
+        client.send('ééé')
+        client.sock.send.return_value = 3
+        client.socket_send()
+        assert client.send_buffer == 'ééé'.encode()[3:]
+
+    def test_echo_of_undecodable_byte(self):
+        client = make_client('cp1252')
+        client.telnet_echo = True
+        client._process_data(b'\x81')
+        assert client.send_buffer == b'?'

@@ -146,12 +146,13 @@ class AsyncTelnetServer:
                 # Check for pending sends
                 if client.send_pending:
                     try:
-                        data = client.send_buffer.encode(self.encoding)
+                        # Clear before drain() so sends made meanwhile aren't lost
+                        data = client.send_buffer
+                        client.send_buffer = b''
+                        client.send_pending = False
                         writer.write(data)
                         await writer.drain()
                         client.bytes_sent += len(data)
-                        client.send_buffer = ''
-                        client.send_pending = False
                     except (OSError, ConnectionError):
                         break
 
@@ -166,20 +167,7 @@ class AsyncTelnetServer:
                         break
 
                     # Feed bytes to TelnetClient for protocol parsing
-                    text = data.decode(self.encoding)
-                    client.bytes_received += len(data)
-                    for byte in text:
-                        client._iac_sniffer(byte)
-
-                    # Process complete lines
-                    while True:
-                        mark = client.recv_buffer.find('\n')
-                        if mark == -1:
-                            break
-                        cmd = client.recv_buffer[:mark].strip()
-                        client.command_list.append(cmd)
-                        client.cmd_ready = True
-                        client.recv_buffer = client.recv_buffer[mark + 1:]
+                    client._process_data(data)
 
                 except asyncio.TimeoutError:
                     # No data available, continue loop
