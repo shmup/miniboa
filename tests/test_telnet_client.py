@@ -199,6 +199,13 @@ class TestTelnetClientLineEditing:
         client._process_data(b'look\r\n\x7fnorth\r\n')
         assert client.command_list == ['look', 'north']
 
+    def test_password_echo_has_no_star_for_enter(self):
+        client = make_client()
+        client.telnet_echo = True
+        client.telnet_echo_password = True
+        client._process_data(b'abc\r\n')
+        assert client.send_buffer == b'***\r\r\n'
+
     def test_enter_as_cr_nul(self):
         client = make_client()
         client._process_data(b'look\r')

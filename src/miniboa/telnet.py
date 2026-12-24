@@ -339,7 +339,7 @@ class TelnetClient:
         """
         if char == '\n':
             self.send_bytes(b'\r')
-        if self.telnet_echo_password:
+        if self.telnet_echo_password and char not in '\r\n':
             self.send_bytes(b'*')
         else:
             # Undecodable input becomes U+FFFD, which cp1252 can't encode
