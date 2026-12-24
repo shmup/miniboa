@@ -2,11 +2,13 @@
 Miniboa: a simple Telnet server
 ===============================
 
-.. image:: https://github.com/shmup/miniboa/actions/workflows/python-package.yml/badge.svg
+|build status| |pypi version|
+
+.. |build status| image:: https://github.com/shmup/miniboa/actions/workflows/python-package.yml/badge.svg?branch=master
    :alt: build status
    :target: https://github.com/shmup/miniboa/actions
 
-.. image:: https://img.shields.io/pypi/v/miniboa.svg
+.. |pypi version| image:: https://img.shields.io/pypi/v/miniboa
    :target: https://pypi.python.org/pypi/miniboa
    :alt: downloads
 
