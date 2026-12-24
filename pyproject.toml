@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "miniboa"
-version = "2.0.0"
+version = "2.0.1"
 description = "Asynchronous, single-threaded, poll-based Telnet server"
 readme = "README.rst"
 license = "Apache-2.0"

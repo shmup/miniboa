@@ -5,5 +5,5 @@ from .async_server import AsyncTelnetServer
 from .server import TelnetServer
 from .telnet import ConnectionLost, TelnetClient
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 __all__ = ["TelnetServer", "TelnetClient", "ConnectionLost", "AsyncTelnetServer"]
